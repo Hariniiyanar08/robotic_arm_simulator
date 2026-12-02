@@ -199,6 +199,8 @@
       flex-direction: column;
       gap: 11px;
       z-index: 10;
+      max-height: calc(100vh - 170px);
+      overflow-y: auto;
     }
 
     .section-header {
@@ -370,6 +372,13 @@
     .btn-reset-objs:hover {
       background: rgba(0, 229, 255, 0.25);
       color: #ffffff;
+    }
+
+    .rec-status {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-secondary);
+      min-height: 14px;
     }
 
     .hud-bottom {
@@ -562,6 +571,18 @@
       </div>
       <button id="resetObjectsBtn" class="btn-reset-objs">↺ RESET WORKPIECES [R]</button>
     </div>
+
+    <div class="section-header">
+      <span>Record & Playback</span>
+      <span id="recCount" style="color: var(--accent-cyan);">0 FRAMES</span>
+    </div>
+
+    <div class="sidebar-actions">
+      <button id="recBtn" class="action-btn">REC [T]</button>
+      <button id="playBtn" class="action-btn">PLAY [Y]</button>
+    </div>
+
+    <div id="recStatus" class="rec-status">Ready</div>
   </aside>
 
   <div class="hud-bottom">
@@ -572,6 +593,8 @@
       <span class="key-pair"><kbd>G</kbd><kbd>F</kbd> Gripper</span>
       <span class="key-pair"><kbd>H</kbd> Home</span>
       <span class="key-pair"><kbd>R</kbd> Reset Parts</span>
+      <span class="key-pair"><kbd>T</kbd> Record</span>
+      <span class="key-pair"><kbd>Y</kbd> Play</span>
       <span style="color: var(--text-muted);">| Drag: Orbit • Scroll: Zoom</span>
     </div>
   </div>
@@ -601,6 +624,10 @@
     const KEY_SPEED = 60;
     const GRIPPER_KEY_SPEED = 45;
     const EASE_RATE = 12; // higher = snappier, lower = smoother
+
+    // ---- Recording settings ----
+    const REC_INTERVAL_MS = 50;   // sample 20 times a second
+    const REC_MAX_FRAMES = 1200;  // 60 seconds maximum
 
     // ---- Scene, Camera, Renderer ----
     const scene = new THREE.Scene();
@@ -1098,19 +1125,109 @@
       f: { joint: 'gripper', dir: -1, speed: GRIPPER_KEY_SPEED }
     };
 
-    function setJoint(name, degrees) {
+    // ---- Record & Playback state ----
+    const recording = { active: false, frames: [], start: 0, lastSample: 0 };
+    const playback = { active: false, index: 0, start: 0 };
+    let savedFrames = []; // the last finished recording
+
+    const recBtn = document.getElementById('recBtn');
+    const playBtn = document.getElementById('playBtn');
+    const recStatus = document.getElementById('recStatus');
+    const recCount = document.getElementById('recCount');
+
+    function setRecStatus(text) {
+      recStatus.textContent = text;
+    }
+
+    function refreshRecUI() {
+      recBtn.textContent = recording.active ? 'STOP REC [T]' : 'REC [T]';
+      recBtn.classList.toggle('active', recording.active);
+      playBtn.textContent = playback.active ? 'STOP PLAY [Y]' : 'PLAY [Y]';
+      playBtn.classList.toggle('active', playback.active);
+      recCount.textContent = `${recording.active ? recording.frames.length : savedFrames.length} FRAMES`;
+    }
+
+    function startRecording() {
+      if (stopped || playback.active) {
+        setRecStatus(stopped ? 'Blocked: emergency stop active' : 'Stop playback before recording');
+        return;
+      }
+      const now = performance.now();
+      recording.active = true;
+      recording.frames = [];
+      recording.start = now;
+      recording.lastSample = 0;
+      setRecStatus('Recording...');
+      refreshRecUI();
+    }
+
+    function stopRecording() {
+      if (!recording.active) return;
+      recording.active = false;
+      savedFrames = recording.frames;
+      const seconds = (savedFrames.length * REC_INTERVAL_MS / 1000).toFixed(1);
+      setRecStatus(`Saved ${savedFrames.length} frames (${seconds}s)`);
+      refreshRecUI();
+    }
+
+    function toggleRecording() {
+      if (recording.active) stopRecording();
+      else startRecording();
+    }
+
+    function startPlayback() {
+      if (recording.active) {
+        setRecStatus('Stop recording first');
+        return;
+      }
+      if (stopped) {
+        setRecStatus('Blocked: emergency stop active');
+        return;
+      }
+      if (savedFrames.length === 0) {
+        setRecStatus('Nothing recorded yet');
+        return;
+      }
+      playback.active = true;
+      playback.index = 0;
+      playback.start = performance.now();
+      setRecStatus('Playing...');
+      refreshRecUI();
+    }
+
+    function stopPlayback() {
+      if (!playback.active) return;
+      playback.active = false;
+      setRecStatus('Playback stopped');
+      refreshRecUI();
+    }
+
+    function togglePlayback() {
+      if (playback.active) stopPlayback();
+      else startPlayback();
+    }
+
+    recBtn.addEventListener('click', toggleRecording);
+    playBtn.addEventListener('click', togglePlayback);
+
+    function setTarget(name, degrees) {
       const [min, max] = JOINT_LIMITS[name];
       targets[name] = Math.min(max, Math.max(min, degrees));
     }
 
     function goHome() {
-      for (const name in targets) setJoint(name, 0);
+      stopPlayback();
+      for (const name in targets) setTarget(name, 0);
       trailPoints.length = 0;
       trailGeo.setDrawRange(0, 0);
     }
 
     function updateStopVisuals(isStopped) {
       stopped = isStopped;
+      if (isStopped) {
+        stopPlayback();
+        stopRecording();
+      }
       document.getElementById('estopBanner').classList.toggle('visible', isStopped);
       const ledColor = isStopped ? 0xff1744 : 0x00e5ff;
       ledCyanMat.color.setHex(ledColor);
@@ -1316,6 +1433,14 @@
         resetAllWorkpieces();
         return;
       }
+      if (key === 't') {
+        toggleRecording();
+        return;
+      }
+      if (key === 'y') {
+        togglePlayback();
+        return;
+      }
       if (keyMap[key]) keysDown.add(key);
     });
 
@@ -1398,14 +1523,15 @@
             return;
           }
 
-          if (stopped) return;
+          // Ignore phone movement while stopped or while a recording is playing back
+          if (stopped || playback.active) return;
 
           if (msg.type === 'joints') {
-            if (typeof msg.base === 'number') setJoint('base', msg.base);
-            if (typeof msg.shoulder === 'number') setJoint('shoulder', msg.shoulder);
-            if (typeof msg.elbow === 'number') setJoint('elbow', msg.elbow);
+            if (typeof msg.base === 'number') setTarget('base', msg.base);
+            if (typeof msg.shoulder === 'number') setTarget('shoulder', msg.shoulder);
+            if (typeof msg.elbow === 'number') setTarget('elbow', msg.elbow);
           } else if (msg.type === 'gripper') {
-            if (typeof msg.value === 'number') setJoint('gripper', msg.value);
+            if (typeof msg.value === 'number') setTarget('gripper', msg.value);
           }
         };
       } catch (err) {
@@ -1424,14 +1550,51 @@
       const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
 
+      // Record: sample the target angles at a fixed interval
+      if (recording.active) {
+        if (recording.lastSample === 0 || now - recording.lastSample >= REC_INTERVAL_MS) {
+          recording.frames.push({
+            t: (now - recording.start) / 1000,
+            base: targets.base,
+            shoulder: targets.shoulder,
+            elbow: targets.elbow,
+            gripper: targets.gripper
+          });
+          recording.lastSample = now;
+          recCount.textContent = `${recording.frames.length} FRAMES`;
+        }
+        if (recording.frames.length >= REC_MAX_FRAMES) {
+          stopRecording();
+          setRecStatus('Saved (60s limit reached)');
+        }
+      }
+
       if (!stopped) {
-        // Keyboard moves the targets
-        for (const key of keysDown) {
-          const { joint, dir, speed } = keyMap[key];
-          setJoint(joint, targets[joint] + dir * speed * dt);
+        if (playback.active) {
+          // Play saved frames in time order
+          const elapsed = (now - playback.start) / 1000;
+          while (playback.index < savedFrames.length && savedFrames[playback.index].t <= elapsed) {
+            const f = savedFrames[playback.index];
+            setTarget('base', f.base);
+            setTarget('shoulder', f.shoulder);
+            setTarget('elbow', f.elbow);
+            setTarget('gripper', f.gripper);
+            playback.index++;
+          }
+          if (playback.index >= savedFrames.length) {
+            playback.active = false;
+            setRecStatus('Playback finished');
+            refreshRecUI();
+          }
+        } else {
+          // Keyboard moves the targets
+          for (const key of keysDown) {
+            const { joint, dir, speed } = keyMap[key];
+            setTarget(joint, targets[joint] + dir * speed * dt);
+          }
         }
 
-        // Ease each drawn angle toward its target
+        // Ease each drawn angle toward its target (smooth motion)
         const k = 1 - Math.exp(-EASE_RATE * dt);
         for (const name in angles) {
           angles[name] += (targets[name] - angles[name]) * k;
@@ -1454,6 +1617,7 @@
       renderer.render(scene, camera);
     }
 
+    refreshRecUI();
     requestAnimationFrame(animate);
 
     window.addEventListener('resize', () => {
