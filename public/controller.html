@@ -357,7 +357,24 @@
       .joy { width: 138px; height: 138px; }
       .knob { width: 50px; height: 50px; }
     }
-  </style>
+      @media (orientation: landscape) and (max-height: 520px) {
+      .control-panel { padding: 6px 10px; gap: 6px; }
+      .action-bar, .rec-bar { gap: 6px; }
+      .btn-ctrl, .btn-stop { padding: 8px 6px; font-size: 12px; }
+      .telemetry-card { padding: 6px 10px; gap: 5px; }
+      .joint-grid { gap: 4px; }
+      .joint-badge { padding: 4px 2px; }
+      .j-val { font-size: 13px; }
+      .speed-card { padding: 4px 10px; }
+      #pads { gap: 6px; }
+      .pad-card { padding: 6px 4px; }
+      .pad-title { font-size: 9px; }
+      .joy { width: 120px; height: 120px; }
+      .knob { width: 44px; height: 44px; }
+      .deadzone-ring { width: 34px; height: 34px; }
+      .axis-tag { font-size: 8px; }
+    }
+</style>
 </head>
 <body>
   <div class="control-panel">
