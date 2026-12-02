@@ -11,11 +11,9 @@
       --bg-card: #131f33;
       --bg-elevated: #192841;
       --border-subtle: rgba(56, 189, 248, 0.2);
-      --border-bright: rgba(56, 189, 248, 0.55);
       --accent-cyan: #00e5ff;
       --accent-amber: #f59e0b;
       --accent-emerald: #10b981;
-      --accent-danger: #ff1744;
       --text-primary: #f8fafc;
       --text-secondary: #94a3b8;
       --text-muted: #64748b;
@@ -52,7 +50,7 @@
       gap: 10px;
     }
 
-    /* --- TOP ACTION & STATUS STRIP --- */
+    /* --- TOP ACTION BAR --- */
     .action-bar {
       display: grid;
       grid-template-columns: 1fr 1fr 1.15fr;
@@ -111,7 +109,7 @@
       box-shadow: 0 0 18px rgba(245, 158, 11, 0.5);
     }
 
-    /* --- CONNECTION & JOINT TELEMETRY BAR --- */
+    /* --- STATUS AND JOINT CARDS --- */
     .telemetry-card {
       background: var(--bg-panel);
       border: 1px solid var(--border-subtle);
@@ -158,6 +156,11 @@
       box-shadow: 0 0 8px var(--accent-amber);
     }
 
+    .ping-text {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
     .joint-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -202,7 +205,7 @@
       transition: width 0.06s linear;
     }
 
-    /* --- SPEED SLIDER ROW --- */
+    /* --- SPEED SLIDER --- */
     .speed-card {
       background: var(--bg-panel);
       border: 1px solid var(--border-subtle);
@@ -364,7 +367,7 @@
           <span class="status-dot"></span>
           <span id="statusText">Disconnected</span>
         </div>
-        <span style="color: var(--text-muted); font-size: 10px;">20Hz • LOCAL WS</span>
+        <span id="pingText" class="ping-text">Ping: -- ms</span>
       </div>
 
       <div class="joint-grid">
@@ -438,13 +441,16 @@
     };
     const MAX_DEG_PER_SEC = 60;
     const DEADZONE = 0.08;
+    const MIN_CHANGE_DEG = 0.1; // only send when a joint moves at least this much
 
     const angles = { base: 0, shoulder: 0, elbow: 0, gripper: 0 };
+    let lastSent = null; // last joint values sent to the laptop
     let socket = null;
     let stopped = false;
 
     const statusIndicator = document.getElementById('statusIndicator');
     const statusText = document.getElementById('statusText');
+    const pingText = document.getElementById('pingText');
     const connectBtn = document.getElementById('connectBtn');
     const stopBtn = document.getElementById('stopBtn');
     const speedEl = document.getElementById('speed');
@@ -456,7 +462,6 @@
       }
     }
 
-    // ---- Helpers ----
     function move(name, delta) {
       const [min, max] = LIMITS[name];
       angles[name] = Math.min(max, Math.max(min, angles[name] + delta));
@@ -471,9 +476,8 @@
         document.getElementById(`val-${name}`).textContent = `${val.toFixed(0)}°`;
         document.getElementById(`bar-${name}`).style.width = `${pct.toFixed(1)}%`;
 
-        const card = document.getElementById(`card-${name}`);
         const nearLimit = Math.abs(val - min) <= 6 || Math.abs(max - val) <= 6;
-        card.classList.toggle('warn', nearLimit);
+        document.getElementById(`card-${name}`).classList.toggle('warn', nearLimit);
       }
     }
 
@@ -481,6 +485,32 @@
       if (socket && socket.readyState === 1) {
         socket.send(JSON.stringify(obj));
       }
+    }
+
+    // Send joints and gripper only when they changed enough
+    function sendIfChanged() {
+      const jointsChanged = !lastSent ||
+        Math.abs(angles.base - lastSent.base) >= MIN_CHANGE_DEG ||
+        Math.abs(angles.shoulder - lastSent.shoulder) >= MIN_CHANGE_DEG ||
+        Math.abs(angles.elbow - lastSent.elbow) >= MIN_CHANGE_DEG;
+
+      if (jointsChanged) {
+        send({
+          type: 'joints',
+          base: angles.base,
+          shoulder: angles.shoulder,
+          elbow: angles.elbow
+        });
+      }
+
+      const gripperChanged = !lastSent ||
+        Math.abs(angles.gripper - lastSent.gripper) >= MIN_CHANGE_DEG;
+
+      if (gripperChanged) {
+        send({ type: 'gripper', value: angles.gripper });
+      }
+
+      lastSent = { ...angles };
     }
 
     function setStatus(text, cls) {
@@ -496,6 +526,7 @@
 
     function goHomeLocal() {
       for (const name in angles) angles[name] = 0;
+      lastSent = null; // force a fresh send after home
       showAngles();
     }
 
@@ -555,7 +586,7 @@
     const joyL = makeJoystick('joyL', 'knobL', 'telL');
     const joyR = makeJoystick('joyR', 'knobR', 'telR');
 
-    // ---- Main loop: read joysticks, update angles, send to laptop ----
+    // ---- Main loop: read joysticks, update angles, send changes ----
     let lastTime = performance.now();
 
     setInterval(() => {
@@ -573,15 +604,13 @@
       move('gripper', joyR.x * speed * dt);
 
       showAngles();
+      sendIfChanged();
+    }, 50); // checked 20 times a second, but sent only when something changed
 
-      send({
-        type: 'joints',
-        base: angles.base,
-        shoulder: angles.shoulder,
-        elbow: angles.elbow
-      });
-      send({ type: 'gripper', value: angles.gripper });
-    }, 50); // 20 updates per second
+    // ---- Ping: send a timestamp every second, the laptop replies with pong ----
+    setInterval(() => {
+      send({ type: 'ping', t: performance.now() });
+    }, 1000);
 
     // ---- Buttons ----
     speedEl.addEventListener('input', () => {
@@ -607,8 +636,22 @@
         connectBtn.classList.add('connected');
       };
 
+      socket.onmessage = (event) => {
+        let msg;
+        try {
+          msg = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+        if (msg.type === 'pong' && typeof msg.t === 'number') {
+          const ms = Math.round(performance.now() - msg.t);
+          pingText.textContent = `Ping: ${ms} ms`;
+        }
+      };
+
       socket.onclose = () => {
         setStatus('Disconnected', 'off');
+        pingText.textContent = 'Ping: -- ms';
         connectBtn.textContent = 'Connect';
         connectBtn.classList.remove('connected');
       };
@@ -639,6 +682,8 @@
         setStatus('STOPPED — Press Home or Restore', 'stopped');
       } else {
         setStoppedState(false);
+        send({ type: 'resume' }); // tells the laptop to unfreeze
+        lastSent = null;
         if (socket && socket.readyState === 1) {
           setStatus('Connected', 'on');
         } else {
