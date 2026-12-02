@@ -50,7 +50,6 @@
       gap: 10px;
     }
 
-    /* --- TOP ACTION BAR --- */
     .action-bar {
       display: grid;
       grid-template-columns: 1fr 1fr 1.15fr;
@@ -109,7 +108,6 @@
       box-shadow: 0 0 18px rgba(245, 158, 11, 0.5);
     }
 
-    /* --- STATUS AND JOINT CARDS --- */
     .telemetry-card {
       background: var(--bg-panel);
       border: 1px solid var(--border-subtle);
@@ -205,7 +203,6 @@
       transition: width 0.06s linear;
     }
 
-    /* --- SPEED SLIDER --- */
     .speed-card {
       background: var(--bg-panel);
       border: 1px solid var(--border-subtle);
@@ -235,7 +232,6 @@
       text-align: right;
     }
 
-    /* --- DUAL JOYSTICK PADS --- */
     #pads {
       flex: 1;
       display: grid;
@@ -353,14 +349,12 @@
 </head>
 <body>
   <div class="control-panel">
-    <!-- 1. TOP CONTROL BUTTONS -->
     <div class="action-bar">
       <button id="connectBtn" class="btn-ctrl btn-connect">Connect</button>
       <button id="homeBtn" class="btn-ctrl">Home</button>
       <button id="stopBtn" class="btn-stop">STOP</button>
     </div>
 
-    <!-- 2. CONNECTION STATUS & JOINT ANGLE CARDS -->
     <div class="telemetry-card">
       <div class="status-row">
         <div id="statusIndicator" class="status-indicator off">
@@ -394,14 +388,12 @@
       </div>
     </div>
 
-    <!-- 3. SPEED MULTIPLIER -->
     <div class="speed-card">
       <span>SPEED</span>
       <input type="range" id="speed" min="10" max="100" value="50" />
       <span class="speed-val"><span id="speedVal">50</span>%</span>
     </div>
 
-    <!-- 4. DUAL VIRTUAL JOYSTICKS -->
     <div id="pads">
       <div class="pad-card">
         <div class="pad-title">Base / Shoulder</div>
@@ -432,7 +424,6 @@
   </div>
 
   <script>
-    // ---- Joint limits (degrees) and top speed at 100% ----
     const LIMITS = {
       base: [-180, 180],
       shoulder: [-90, 90],
@@ -441,10 +432,10 @@
     };
     const MAX_DEG_PER_SEC = 60;
     const DEADZONE = 0.08;
-    const MIN_CHANGE_DEG = 0.1; // only send when a joint moves at least this much
+    const MIN_CHANGE_DEG = 0.5; // only send when a joint moves at least this much
 
     const angles = { base: 0, shoulder: 0, elbow: 0, gripper: 0 };
-    let lastSent = null; // last joint values sent to the laptop
+    let lastSent = null;
     let socket = null;
     let stopped = false;
 
@@ -487,7 +478,6 @@
       }
     }
 
-    // Send joints and gripper only when they changed enough
     function sendIfChanged() {
       const jointsChanged = !lastSent ||
         Math.abs(angles.base - lastSent.base) >= MIN_CHANGE_DEG ||
@@ -526,11 +516,10 @@
 
     function goHomeLocal() {
       for (const name in angles) angles[name] = 0;
-      lastSent = null; // force a fresh send after home
+      lastSent = null;
       showAngles();
     }
 
-    // ---- Virtual joysticks ----
     function makeJoystick(padId, knobId, telId) {
       const pad = document.getElementById(padId);
       const knob = document.getElementById(knobId);
@@ -586,7 +575,7 @@
     const joyL = makeJoystick('joyL', 'knobL', 'telL');
     const joyR = makeJoystick('joyR', 'knobR', 'telR');
 
-    // ---- Main loop: read joysticks, update angles, send changes ----
+    // ---- Main loop: read joysticks, update angles, send changes (10 times a second) ----
     let lastTime = performance.now();
 
     setInterval(() => {
@@ -605,14 +594,12 @@
 
       showAngles();
       sendIfChanged();
-    }, 50); // checked 20 times a second, but sent only when something changed
+    }, 100);
 
-    // ---- Ping: send a timestamp every second, the laptop replies with pong ----
     setInterval(() => {
       send({ type: 'ping', t: performance.now() });
     }, 1000);
 
-    // ---- Buttons ----
     speedEl.addEventListener('input', () => {
       speedVal.textContent = speedEl.value;
     });
@@ -630,7 +617,7 @@
       socket.onopen = () => {
         setStoppedState(false);
         goHomeLocal();
-        send({ type: 'home' }); // sync the laptop arm with the controller
+        send({ type: 'home' });
         setStatus('Connected', 'on');
         connectBtn.textContent = 'Disconnect';
         connectBtn.classList.add('connected');
@@ -682,7 +669,7 @@
         setStatus('STOPPED — Press Home or Restore', 'stopped');
       } else {
         setStoppedState(false);
-        send({ type: 'resume' }); // tells the laptop to unfreeze
+        send({ type: 'resume' });
         lastSent = null;
         if (socket && socket.readyState === 1) {
           setStatus('Connected', 'on');
