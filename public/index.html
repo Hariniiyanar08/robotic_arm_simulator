@@ -44,7 +44,6 @@
       height: 100%;
     }
 
-    /* --- GLASSMORPHIC HUD OVERLAYS --- */
     .glass-panel {
       background: var(--bg-glass);
       backdrop-filter: blur(14px);
@@ -54,7 +53,6 @@
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
     }
 
-    /* Top Navigation & Status Bar */
     .hud-top {
       position: absolute;
       top: 14px;
@@ -105,7 +103,6 @@
       letter-spacing: 0.04em;
     }
 
-    /* Connection Status Pill */
     .status-pill {
       display: flex;
       align-items: center;
@@ -163,7 +160,6 @@
       50% { opacity: 0.55; transform: scale(0.85); }
     }
 
-    /* Camera Preset Switcher */
     .cam-controls {
       display: flex;
       align-items: center;
@@ -193,7 +189,6 @@
       color: var(--accent-cyan);
     }
 
-    /* --- RIGHT TELEMETRY & PICK-AND-PLACE SIDEBAR --- */
     .telemetry-sidebar {
       position: absolute;
       top: 74px;
@@ -272,7 +267,6 @@
       transition: width 0.06s linear;
     }
 
-    /* End-Effector TCP Coordinates */
     .tcp-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -298,7 +292,6 @@
       margin-top: 2px;
     }
 
-    /* Quick Action Toggles */
     .sidebar-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -327,7 +320,6 @@
       color: var(--accent-cyan);
     }
 
-    /* --- PICK & PLACE TASK CARD --- */
     .task-card {
       background: var(--bg-card);
       border: 1px solid rgba(56, 189, 248, 0.25);
@@ -380,7 +372,6 @@
       color: #ffffff;
     }
 
-    /* --- BOTTOM KEYBOARD & NETWORK BAR --- */
     .hud-bottom {
       position: absolute;
       bottom: 14px;
@@ -414,7 +405,6 @@
       font-weight: 700;
     }
 
-    /* --- EMERGENCY STOP BANNER --- */
     .estop-banner {
       position: absolute;
       top: 74px;
@@ -461,7 +451,6 @@
 </head>
 <body>
 
-  <!-- TOP HUD BAR -->
   <header class="hud-top">
     <div class="glass-panel brand-card">
       <div class="brand-logo">
@@ -488,12 +477,10 @@
     </div>
   </header>
 
-  <!-- EMERGENCY STOP LOCKOUT ALERT -->
   <div id="estopBanner" class="estop-banner">
     <span>⚠ EMERGENCY STOP ENGAGED — PRESS HOME ON CONTROLLER OR [H] TO RESUME</span>
   </div>
 
-  <!-- RIGHT TELEMETRY & PICK-AND-PLACE SIDEBAR -->
   <aside class="glass-panel telemetry-sidebar">
     <div class="section-header">
       <span>Joint Telemetry</span>
@@ -577,7 +564,6 @@
     </div>
   </aside>
 
-  <!-- BOTTOM KEYBOARD SHORTCUT BAR -->
   <div class="hud-bottom">
     <div class="glass-panel help-pill">
       <span class="key-pair"><kbd>Q</kbd><kbd>A</kbd> Base</span>
@@ -1112,13 +1098,13 @@
       f: { joint: 'gripper', dir: -1, speed: GRIPPER_KEY_SPEED }
     };
 
-    function setTarget(name, degrees) {
+    function setJoint(name, degrees) {
       const [min, max] = JOINT_LIMITS[name];
       targets[name] = Math.min(max, Math.max(min, degrees));
     }
 
     function goHome() {
-      for (const name in targets) setTarget(name, 0);
+      for (const name in targets) setJoint(name, 0);
       trailPoints.length = 0;
       trailGeo.setDrawRange(0, 0);
     }
@@ -1137,7 +1123,6 @@
       shoulderJoint.rotation.x = rad(angles.shoulder);
       elbowJoint.rotation.x = rad(angles.elbow);
 
-      // Gripper: 0° = open wide, 90° = closed tight
       const closedRatio = angles.gripper / JOINT_LIMITS.gripper[1];
       const openOffset = (1 - closedRatio) * C.gripperMaxOpen;
       fingerLeft.position.x = -0.11 - openOffset;
@@ -1170,11 +1155,9 @@
       scene.updateMatrixWorld();
       tcpMarker.getWorldPosition(tcpWorldVec);
 
-      // RIGHT joystick = CLOSE (gripper -> 90°), LEFT = OPEN (gripper -> 0°)
       const isGripperClosed = angles.gripper >= 48;
       const isGripperOpen = angles.gripper <= 32;
 
-      // 1. Grasp when the gripper closes near an unheld workpiece
       if (!grabbedItem && isGripperClosed) {
         let closest = null;
         let closestDist = 0.52;
@@ -1198,14 +1181,12 @@
         }
       }
 
-      // 2. Release when the gripper opens
       if (grabbedItem && isGripperOpen) {
         scene.attach(grabbedItem.mesh);
         grabbedItem.velocityY = 0;
         grabbedItem = null;
       }
 
-      // 3. Gravity & surface resting for unheld workpieces
       let placedCount = 0;
       let nearestWp = null;
       let nearestDist = Infinity;
@@ -1257,7 +1238,6 @@
         if (inTarget) placedCount++;
       }
 
-      // 4. HUD
       const grabBadge = document.getElementById('grabStatusBadge');
       if (grabbedItem) {
         grabBadge.textContent = `HOLDING: ${grabbedItem.name}`;
@@ -1325,7 +1305,6 @@
       resetAllWorkpieces();
     });
 
-    // ---- Keyboard Input ----
     window.addEventListener('keydown', (e) => {
       const key = e.key.toLowerCase();
       if (key === 'h') {
@@ -1395,7 +1374,6 @@
             return;
           }
 
-          // Ping: reply immediately, even while stopped, so the phone can measure delay
           if (msg.type === 'ping') {
             sendToController({ type: 'pong', t: msg.t });
             return;
@@ -1423,11 +1401,11 @@
           if (stopped) return;
 
           if (msg.type === 'joints') {
-            if (typeof msg.base === 'number') setTarget('base', msg.base);
-            if (typeof msg.shoulder === 'number') setTarget('shoulder', msg.shoulder);
-            if (typeof msg.elbow === 'number') setTarget('elbow', msg.elbow);
+            if (typeof msg.base === 'number') setJoint('base', msg.base);
+            if (typeof msg.shoulder === 'number') setJoint('shoulder', msg.shoulder);
+            if (typeof msg.elbow === 'number') setJoint('elbow', msg.elbow);
           } else if (msg.type === 'gripper') {
-            if (typeof msg.value === 'number') setTarget('gripper', msg.value);
+            if (typeof msg.value === 'number') setJoint('gripper', msg.value);
           }
         };
       } catch (err) {
@@ -1450,10 +1428,10 @@
         // Keyboard moves the targets
         for (const key of keysDown) {
           const { joint, dir, speed } = keyMap[key];
-          setTarget(joint, targets[joint] + dir * speed * dt);
+          setJoint(joint, targets[joint] + dir * speed * dt);
         }
 
-        // Ease each drawn angle toward its target (smooth motion)
+        // Ease each drawn angle toward its target
         const k = 1 - Math.exp(-EASE_RATE * dt);
         for (const name in angles) {
           angles[name] += (targets[name] - angles[name]) * k;
@@ -1478,7 +1456,6 @@
 
     requestAnimationFrame(animate);
 
-    // ---- Responsive Resize ----
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
