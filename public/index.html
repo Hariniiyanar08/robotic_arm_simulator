@@ -1,0 +1,1504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ARMORA — 3D Robotic Arm Digital Twin & Pick-and-Place</title>
+  <style>
+    :root {
+      --bg-dark: #060b14;
+      --bg-glass: rgba(12, 20, 35, 0.78);
+      --bg-card: rgba(20, 32, 54, 0.72);
+      --border-glow: rgba(56, 189, 248, 0.32);
+      --accent-cyan: #00e5ff;
+      --accent-amber: #f59e0b;
+      --accent-emerald: #10b981;
+      --accent-danger: #ff1744;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* --- GLASSMORPHIC HUD OVERLAYS --- */
+    .glass-panel {
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glow);
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Top Navigation & Status Bar */
+    .hud-top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-top > * {
+      pointer-events: auto;
+    }
+
+    .brand-card {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 9px 15px;
+    }
+
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.25), rgba(2, 132, 199, 0.12));
+      border: 1px solid rgba(0, 229, 255, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 15px rgba(0, 229, 255, 0.22);
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--text-primary);
+    }
+
+    .brand-sub {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--accent-cyan);
+      letter-spacing: 0.04em;
+    }
+
+    /* Connection Status Pill */
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 16px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ef4444;
+      box-shadow: 0 0 10px #ef4444;
+    }
+
+    .status-pill.connected {
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #6ee7b7;
+    }
+    .status-pill.connected .status-dot {
+      background: var(--accent-emerald);
+      box-shadow: 0 0 12px var(--accent-emerald);
+      animation: pulse 1.8s infinite;
+    }
+
+    .status-pill.disconnected {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .status-pill.standalone {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+    }
+    .status-pill.standalone .status-dot {
+      background: var(--accent-cyan);
+      box-shadow: 0 0 10px var(--accent-cyan);
+    }
+
+    .status-pill.stopped {
+      border-color: rgba(255, 23, 68, 0.85);
+      background: rgba(127, 29, 29, 0.82);
+      color: #fecaca;
+    }
+    .status-pill.stopped .status-dot {
+      background: var(--accent-danger);
+      box-shadow: 0 0 12px var(--accent-danger);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.85); }
+    }
+
+    /* Camera Preset Switcher */
+    .cam-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px;
+    }
+
+    .cam-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .cam-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .cam-btn.active {
+      background: rgba(0, 229, 255, 0.18);
+      border-color: rgba(0, 229, 255, 0.5);
+      color: var(--accent-cyan);
+    }
+
+    /* --- RIGHT TELEMETRY & PICK-AND-PLACE SIDEBAR --- */
+    .telemetry-sidebar {
+      position: absolute;
+      top: 74px;
+      right: 14px;
+      width: 248px;
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      z-index: 10;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      padding-bottom: 5px;
+    }
+
+    .joint-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .joint-item {
+      background: var(--bg-card);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      border-radius: 10px;
+      padding: 7px 10px;
+      transition: border-color 0.2s ease;
+    }
+    .joint-item.warn {
+      border-color: rgba(245, 158, 11, 0.8);
+    }
+
+    .joint-row-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+
+    .joint-label {
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .joint-value {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 4px;
+      background: rgba(6, 11, 20, 0.85);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 50%;
+      background: linear-gradient(90deg, #0284c7, var(--accent-cyan));
+      border-radius: 99px;
+      transition: width 0.06s linear;
+    }
+
+    /* End-Effector TCP Coordinates */
+    .tcp-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .tcp-box {
+      background: var(--bg-card);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      border-radius: 8px;
+      padding: 6px 4px;
+      text-align: center;
+      font-family: var(--font-mono);
+    }
+    .tcp-axis {
+      font-size: 9px;
+      color: var(--text-muted);
+    }
+    .tcp-num {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      margin-top: 2px;
+    }
+
+    /* Quick Action Toggles */
+    .sidebar-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .action-btn {
+      background: var(--bg-card);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 7px 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .action-btn:hover {
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+    .action-btn.active {
+      background: rgba(0, 229, 255, 0.2);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    /* --- PICK & PLACE TASK CARD --- */
+    .task-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .task-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .task-badge {
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 9px;
+      font-weight: 800;
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--text-secondary);
+    }
+    .task-badge.grabbed {
+      background: rgba(0, 229, 255, 0.22);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(0, 229, 255, 0.5);
+    }
+    .task-badge.placed {
+      background: rgba(16, 185, 129, 0.22);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.5);
+    }
+    .btn-reset-objs {
+      width: 100%;
+      background: rgba(2, 132, 199, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 6px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-reset-objs:hover {
+      background: rgba(0, 229, 255, 0.25);
+      color: #ffffff;
+    }
+
+    /* --- BOTTOM KEYBOARD & NETWORK BAR --- */
+    .hud-bottom {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .help-pill {
+      pointer-events: auto;
+      padding: 8px 14px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .key-pair kbd {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 10px;
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    /* --- EMERGENCY STOP BANNER --- */
+    .estop-banner {
+      position: absolute;
+      top: 74px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(153, 27, 27, 0.9);
+      border: 2px solid #ff1744;
+      box-shadow: 0 0 35px rgba(255, 23, 68, 0.65);
+      padding: 10px 22px;
+      border-radius: 12px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #ffffff;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      z-index: 20;
+    }
+    .estop-banner.visible {
+      display: flex;
+    }
+
+    @media (max-width: 720px) {
+      .telemetry-sidebar {
+        width: 205px;
+        padding: 10px;
+      }
+      .cam-controls {
+        display: none;
+      }
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+
+  <!-- TOP HUD BAR -->
+  <header class="hud-top">
+    <div class="glass-panel brand-card">
+      <div class="brand-logo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 22h5l5-10 5 10h5L12 2z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">ARMORA</div>
+        <div class="brand-sub">3D DIGITAL TWIN • 4-DOF</div>
+      </div>
+    </div>
+
+    <div id="status" class="glass-panel status-pill standalone">
+      <span class="status-dot"></span>
+      <span id="statusText">INITIALIZING...</span>
+    </div>
+
+    <div class="glass-panel cam-controls">
+      <button class="cam-btn active" data-cam="iso">ISO</button>
+      <button class="cam-btn" data-cam="front">FRONT</button>
+      <button class="cam-btn" data-cam="side">SIDE</button>
+      <button class="cam-btn" data-cam="top">TOP</button>
+    </div>
+  </header>
+
+  <!-- EMERGENCY STOP LOCKOUT ALERT -->
+  <div id="estopBanner" class="estop-banner">
+    <span>⚠ EMERGENCY STOP ENGAGED — PRESS HOME ON CONTROLLER OR [H] TO RESUME</span>
+  </div>
+
+  <!-- RIGHT TELEMETRY & PICK-AND-PLACE SIDEBAR -->
+  <aside class="glass-panel telemetry-sidebar">
+    <div class="section-header">
+      <span>Joint Telemetry</span>
+      <span style="color: var(--accent-cyan);">LIVE</span>
+    </div>
+
+    <div class="joint-list">
+      <div class="joint-item" id="row-base">
+        <div class="joint-row-top">
+          <span class="joint-label">J1 • BASE YAW</span>
+          <span class="joint-value"><span id="baseVal">0.0</span>°</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="bar-base"></div></div>
+      </div>
+
+      <div class="joint-item" id="row-shoulder">
+        <div class="joint-row-top">
+          <span class="joint-label">J2 • SHOULDER</span>
+          <span class="joint-value"><span id="shoulderVal">0.0</span>°</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="bar-shoulder"></div></div>
+      </div>
+
+      <div class="joint-item" id="row-elbow">
+        <div class="joint-row-top">
+          <span class="joint-label">J3 • ELBOW</span>
+          <span class="joint-value"><span id="elbowVal">0.0</span>°</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="bar-elbow"></div></div>
+      </div>
+
+      <div class="joint-item" id="row-gripper">
+        <div class="joint-row-top">
+          <span class="joint-label">EE • GRIPPER</span>
+          <span class="joint-value"><span id="gripperVal">0.0</span>°</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="bar-gripper"></div></div>
+      </div>
+    </div>
+
+    <div class="section-header">
+      <span>End-Effector TCP</span>
+      <span>METERS</span>
+    </div>
+
+    <div class="tcp-grid">
+      <div class="tcp-box">
+        <div class="tcp-axis">X</div>
+        <div class="tcp-num" id="tcpX">0.00</div>
+      </div>
+      <div class="tcp-box">
+        <div class="tcp-axis">Y (ALT)</div>
+        <div class="tcp-num" id="tcpY">0.00</div>
+      </div>
+      <div class="tcp-box">
+        <div class="tcp-axis">Z</div>
+        <div class="tcp-num" id="tcpZ">0.00</div>
+      </div>
+    </div>
+
+    <div class="sidebar-actions">
+      <button id="toggleTrailBtn" class="action-btn active">TRAIL: ON</button>
+      <button id="homeLocalBtn" class="action-btn">HOME [H]</button>
+    </div>
+
+    <div class="section-header">
+      <span>Pick & Place Task</span>
+      <span id="scoreText" style="color: var(--accent-emerald);">0 / 3 PLACED</span>
+    </div>
+
+    <div class="task-card">
+      <div class="task-row">
+        <span style="color: var(--text-secondary);">GRIPPER STATE</span>
+        <span id="grabStatusBadge" class="task-badge">EMPTY</span>
+      </div>
+      <div class="task-row">
+        <span style="color: var(--text-secondary);">NEAREST PART</span>
+        <span id="nearestPartText" style="color: var(--text-primary); font-weight: 700;">NONE</span>
+      </div>
+      <button id="resetObjectsBtn" class="btn-reset-objs">↺ RESET WORKPIECES [R]</button>
+    </div>
+  </aside>
+
+  <!-- BOTTOM KEYBOARD SHORTCUT BAR -->
+  <div class="hud-bottom">
+    <div class="glass-panel help-pill">
+      <span class="key-pair"><kbd>Q</kbd><kbd>A</kbd> Base</span>
+      <span class="key-pair"><kbd>W</kbd><kbd>S</kbd> Shoulder</span>
+      <span class="key-pair"><kbd>E</kbd><kbd>D</kbd> Elbow</span>
+      <span class="key-pair"><kbd>G</kbd><kbd>F</kbd> Gripper</span>
+      <span class="key-pair"><kbd>H</kbd> Home</span>
+      <span class="key-pair"><kbd>R</kbd> Reset Parts</span>
+      <span style="color: var(--text-muted);">| Drag: Orbit • Scroll: Zoom</span>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ---- Robot dimensions (identical kinematics to your build) ----
+    const ARM_CONFIG = {
+      baseHeight: 1.0,
+      baseRadius: 0.65,
+      upperArmLength: 2.0,
+      forearmLength: 1.8,
+      gripperLength: 0.6,
+      linkThickness: 0.25,
+      gripperMaxOpen: 0.22
+    };
+
+    // ---- Joint limits and keyboard speeds (degrees) ----
+    const JOINT_LIMITS = {
+      base:     [-180, 180],
+      shoulder: [-90, 90],
+      elbow:    [-150, 0],
+      gripper:  [0, 90]
+    };
+    const KEY_SPEED = 60;
+    const GRIPPER_KEY_SPEED = 45;
+
+    // ---- Scene, Camera, Renderer ----
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060b14);
+    scene.fog = new THREE.FogExp2(0x060b14, 0.042);
+
+    const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4.5, 4.2, 6.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1.85, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI / 2 - 0.02; // Prevent camera clipping below floor
+    controls.minDistance = 2.5;
+    controls.maxDistance = 16;
+    controls.update();
+
+    // ---- Studio Lighting ----
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.85);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
+    keyLight.position.set(5, 9, 6);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 25;
+    const d = 6.5;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    // Cool cyan rim light for metallic edge highlights
+    const rimLight = new THREE.DirectionalLight(0x00e5ff, 0.95);
+    rimLight.position.set(-6, 4, -5);
+    scene.add(rimLight);
+
+    // ---- Industrial Floor & Calibration Rings ----
+    const floorGeo = new THREE.PlaneGeometry(36, 36);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x09111e,
+      roughness: 0.72,
+      metalness: 0.25
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const gridHelper = new THREE.GridHelper(14, 28, 0x1e3a5f, 0x102038);
+    gridHelper.position.y = 0.002;
+    scene.add(gridHelper);
+
+    // Concentric workspace reach rings around robot base
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x00e5ff,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide
+    });
+    [1.6, 3.0, 4.2].forEach((radius) => {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.015, radius + 0.015, 64), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.004;
+      scene.add(ring);
+    });
+
+    // ---- Industrial PBR Materials ----
+    const darkChassisMat = new THREE.MeshStandardMaterial({
+      color: 0x182232,
+      roughness: 0.42,
+      metalness: 0.78
+    });
+    const armorBodyMat = new THREE.MeshStandardMaterial({
+      color: 0x2a3950,
+      roughness: 0.35,
+      metalness: 0.65
+    });
+    const accentBlueMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      roughness: 0.3,
+      metalness: 0.55
+    });
+    const chromeMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.18,
+      metalness: 0.92
+    });
+    const servoGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      roughness: 0.32,
+      metalness: 0.8
+    });
+    const ledCyanMat = new THREE.MeshStandardMaterial({
+      color: 0x00e5ff,
+      emissive: 0x00e5ff,
+      emissiveIntensity: 1.4,
+      roughness: 0.2
+    });
+
+    const ledMeshes = [];
+
+    function enableShadows(obj) {
+      obj.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+    }
+
+    // ---- Build Detailed Articulated Robotic Arm ----
+    const C = ARM_CONFIG;
+
+    // 1. Heavy Pedestal Base
+    const baseGroup = new THREE.Group();
+    scene.add(baseGroup);
+
+    const basePlinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(C.baseRadius * 1.28, C.baseRadius * 1.38, 0.16, 40),
+      darkChassisMat
+    );
+    basePlinth.position.y = 0.08;
+    baseGroup.add(basePlinth);
+
+    // 8 mounting bolts around the base plinth
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 8), chromeMat);
+      bolt.position.set(Math.cos(a) * (C.baseRadius * 1.18), 0.17, Math.sin(a) * (C.baseRadius * 1.18));
+      baseGroup.add(bolt);
+    }
+
+    const baseColumn = new THREE.Mesh(
+      new THREE.CylinderGeometry(C.baseRadius * 0.92, C.baseRadius * 1.05, C.baseHeight - 0.24, 36),
+      armorBodyMat
+    );
+    baseColumn.position.y = 0.16 + (C.baseHeight - 0.24) / 2;
+    baseGroup.add(baseColumn);
+
+    // Glowing waist status LED ring
+    const baseLedRing = new THREE.Mesh(
+      new THREE.TorusGeometry(C.baseRadius * 0.94, 0.022, 12, 48),
+      ledCyanMat
+    );
+    baseLedRing.rotation.x = Math.PI / 2;
+    baseLedRing.position.y = C.baseHeight - 0.08;
+    baseGroup.add(baseLedRing);
+    ledMeshes.push(baseLedRing);
+
+    enableShadows(baseGroup);
+
+    // 2. Rotating Turret (J1: Base Yaw)
+    const baseJoint = new THREE.Group();
+    baseJoint.position.y = C.baseHeight;
+    scene.add(baseJoint);
+
+    const turretCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(C.baseRadius * 0.85, C.baseRadius * 0.9, 0.14, 36),
+      darkChassisMat
+    );
+    turretCap.position.y = 0.04;
+    baseJoint.add(turretCap);
+
+    // Dual Yoke Side Brackets supporting Shoulder Axis
+    [-0.24, 0.24].forEach((offsetX) => {
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.36, 0.34), armorBodyMat);
+      bracket.position.set(offsetX, 0.12, 0);
+      baseJoint.add(bracket);
+    });
+
+    // 3. Shoulder Joint & Dual-Strut Upper Arm (J2)
+    const shoulderJoint = new THREE.Group();
+    baseJoint.add(shoulderJoint);
+
+    // Horizontal Servo Drum
+    const shoulderDrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 0.64, 28),
+      darkChassisMat
+    );
+    shoulderDrum.rotation.z = Math.PI / 2;
+    shoulderJoint.add(shoulderDrum);
+
+    [-0.33, 0.33].forEach((xPos) => {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 24), servoGoldMat);
+      cap.rotation.z = Math.PI / 2;
+      cap.position.x = xPos;
+      shoulderJoint.add(cap);
+    });
+
+    // Dual Parallel Struts for Upper Arm
+    [-0.12, 0.12].forEach((xPos) => {
+      const strut = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, C.upperArmLength, 0.24),
+        accentBlueMat
+      );
+      strut.position.set(xPos, C.upperArmLength / 2, 0);
+      shoulderJoint.add(strut);
+    });
+
+    // Center Spine & Hydraulic Piston Cylinder
+    const upperCore = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.065, C.upperArmLength * 0.88, 16),
+      darkChassisMat
+    );
+    upperCore.position.y = C.upperArmLength / 2;
+    shoulderJoint.add(upperCore);
+
+    const pistonRod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.032, C.upperArmLength * 0.65, 16),
+      chromeMat
+    );
+    pistonRod.position.set(0, C.upperArmLength * 0.45, 0.15);
+    shoulderJoint.add(pistonRod);
+
+    // 4. Elbow Joint & Tapered Forearm (J3)
+    const elbowJoint = new THREE.Group();
+    elbowJoint.position.y = C.upperArmLength;
+    shoulderJoint.add(elbowJoint);
+
+    const elbowDrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.21, 0.21, 0.52, 28),
+      darkChassisMat
+    );
+    elbowDrum.rotation.z = Math.PI / 2;
+    elbowJoint.add(elbowDrum);
+
+    const elbowLed = new THREE.Mesh(
+      new THREE.TorusGeometry(0.18, 0.016, 10, 32),
+      ledCyanMat
+    );
+    elbowLed.rotation.y = Math.PI / 2;
+    elbowLed.position.x = 0.265;
+    elbowJoint.add(elbowLed);
+    ledMeshes.push(elbowLed);
+
+    const forearm = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.17, C.forearmLength, 24),
+      armorBodyMat
+    );
+    forearm.position.y = C.forearmLength / 2;
+    elbowJoint.add(forearm);
+
+    // External conduit rail along forearm
+    const conduit = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.025, C.forearmLength * 0.82, 12),
+      chromeMat
+    );
+    conduit.position.set(0, C.forearmLength * 0.48, -0.14);
+    elbowJoint.add(conduit);
+
+    // 5. End-Effector Wrist & Articulated Parallel Gripper
+    const gripper = new THREE.Group();
+    gripper.position.y = C.forearmLength;
+    elbowJoint.add(gripper);
+
+    const wristCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 0.14, 24),
+      servoGoldMat
+    );
+    gripper.add(wristCollar);
+
+    const gripperRail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.1, 0.18),
+      darkChassisMat
+    );
+    gripperRail.position.y = 0.11;
+    gripper.add(gripperRail);
+
+    // Articulated L-shaped Left & Right Fingers
+    function createGripperFinger(sideSign) {
+      const fingerGroup = new THREE.Group();
+      const baseBlock = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.11), chromeMat);
+      baseBlock.position.y = 0.22;
+      fingerGroup.add(baseBlock);
+
+      const tipJaw = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, C.gripperLength - 0.14, 0.09),
+        accentBlueMat
+      );
+      tipJaw.position.set(-sideSign * 0.035, 0.14 + (C.gripperLength - 0.14) / 2, 0);
+      tipJaw.rotation.z = sideSign * 0.14;
+      fingerGroup.add(tipJaw);
+
+      // Rubberized tip pad
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.16, 0.085), darkChassisMat);
+      pad.position.set(-sideSign * 0.065, C.gripperLength * 0.82, 0);
+      fingerGroup.add(pad);
+
+      return fingerGroup;
+    }
+
+    const fingerLeft = createGripperFinger(-1);
+    fingerLeft.position.x = -0.13;
+    gripper.add(fingerLeft);
+
+    const fingerRight = createGripperFinger(1);
+    fingerRight.position.x = 0.13;
+    gripper.add(fingerRight);
+
+    // Glowing Tool Center Point (TCP) indicator dot between jaws
+    const tcpMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.032, 16, 16),
+      ledCyanMat
+    );
+    tcpMarker.position.y = C.gripperLength * 0.85;
+    gripper.add(tcpMarker);
+    ledMeshes.push(tcpMarker);
+
+    enableShadows(baseJoint);
+
+    // ---- Pick & Place Workstations, Target Drop Pad & Graspable Objects ----
+    const STAND_HEIGHT = 0.65;
+    const DROP_ZONE_POS = new THREE.Vector3(-2.35, 0, 1.35);
+    const DROP_ZONE_RADIUS = 0.72;
+
+    // 1. Target Drop Platform (Left-Front Workspace)
+    const dropGroup = new THREE.Group();
+    dropGroup.position.copy(DROP_ZONE_POS);
+    scene.add(dropGroup);
+
+    const dropPadMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(DROP_ZONE_RADIUS, DROP_ZONE_RADIUS + 0.08, 0.08, 40),
+      darkChassisMat
+    );
+    dropPadMesh.position.y = 0.04;
+    dropPadMesh.receiveShadow = true;
+    dropGroup.add(dropPadMesh);
+
+    const dropRingMat = new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      emissive: 0x10b981,
+      emissiveIntensity: 1.1,
+      roughness: 0.25
+    });
+    const dropRing = new THREE.Mesh(
+      new THREE.TorusGeometry(DROP_ZONE_RADIUS - 0.04, 0.022, 14, 48),
+      dropRingMat
+    );
+    dropRing.rotation.x = Math.PI / 2;
+    dropRing.position.y = 0.085;
+    dropGroup.add(dropRing);
+
+    // Subtle holographic beacon cylinder above drop zone
+    const beaconGeo = new THREE.CylinderGeometry(DROP_ZONE_RADIUS - 0.06, DROP_ZONE_RADIUS - 0.06, 0.45, 32, 1, true);
+    const beaconMat = new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      transparent: true,
+      opacity: 0.08,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const beaconMesh = new THREE.Mesh(beaconGeo, beaconMat);
+    beaconMesh.position.y = 0.3;
+    dropGroup.add(beaconMesh);
+
+    // 2. Pickup Pedestals & Graspable Workpieces (Right-Front Workspace)
+    const workpieces = [];
+    let grabbedItem = null;
+    const grabOffsetLocal = new THREE.Vector3(0, C.gripperLength * 0.85, 0);
+
+    const PART_SPECS = [
+      {
+        name: 'CYAN CUBE',
+        type: 'cube',
+        color: 0x00e5ff,
+        emissive: 0x007799,
+        size: 0.34,
+        pos: new THREE.Vector3(2.25, 0, 1.35)
+      },
+      {
+        name: 'AMBER CORE',
+        type: 'cylinder',
+        color: 0xf59e0b,
+        emissive: 0x92400e,
+        size: 0.36,
+        pos: new THREE.Vector3(2.65, 0, 0.15)
+      },
+      {
+        name: 'VIOLET PRISM',
+        type: 'prism',
+        color: 0xa855f7,
+        emissive: 0x581c87,
+        size: 0.36,
+        pos: new THREE.Vector3(2.15, 0, -1.15)
+      }
+    ];
+
+    PART_SPECS.forEach((spec) => {
+      // Pedestal stand for comfortable arm reach
+      const stand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.38, STAND_HEIGHT, 24),
+        armorBodyMat
+      );
+      stand.position.set(spec.pos.x, STAND_HEIGHT / 2, spec.pos.z);
+      stand.castShadow = true;
+      stand.receiveShadow = true;
+      scene.add(stand);
+
+      const standTopTrim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.31, 0.015, 10, 32),
+        accentBlueMat
+      );
+      standTopTrim.rotation.x = Math.PI / 2;
+      standTopTrim.position.set(spec.pos.x, STAND_HEIGHT, spec.pos.z);
+      scene.add(standTopTrim);
+
+      // Create the graspable 3D shape
+      let geo;
+      if (spec.type === 'cube') {
+        geo = new THREE.BoxGeometry(spec.size, spec.size, spec.size);
+      } else if (spec.type === 'cylinder') {
+        geo = new THREE.CylinderGeometry(spec.size * 0.48, spec.size * 0.48, spec.size, 24);
+      } else {
+        geo = new THREE.CylinderGeometry(spec.size * 0.52, spec.size * 0.52, spec.size, 6);
+      }
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: spec.color,
+        emissive: spec.emissive,
+        emissiveIntensity: 0.45,
+        roughness: 0.25,
+        metalness: 0.45
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      const homePos = new THREE.Vector3(spec.pos.x, STAND_HEIGHT + spec.size / 2, spec.pos.z);
+      mesh.position.copy(homePos);
+      scene.add(mesh);
+
+      workpieces.push({
+        name: spec.name,
+        mesh,
+        mat,
+        size: spec.size,
+        homePos,
+        standPos: new THREE.Vector2(spec.pos.x, spec.pos.z),
+        velocityY: 0,
+        placed: false
+      });
+    });
+
+    function resetAllWorkpieces() {
+      if (grabbedItem) {
+        scene.attach(grabbedItem.mesh);
+        grabbedItem = null;
+      }
+      workpieces.forEach((wp) => {
+        wp.mesh.position.copy(wp.homePos);
+        wp.mesh.rotation.set(0, 0, 0);
+        wp.velocityY = 0;
+        wp.placed = false;
+        wp.mat.emissiveIntensity = 0.45;
+      });
+    }
+
+    // ---- Real-time TCP Motion Trail ----
+    const MAX_TRAIL_POINTS = 140;
+    const trailPoints = [];
+    let trailEnabled = true;
+
+    const trailGeo = new THREE.BufferGeometry();
+    const trailPositions = new Float32Array(MAX_TRAIL_POINTS * 3);
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+
+    const trailMat = new THREE.LineBasicMaterial({
+      color: 0x00e5ff,
+      transparent: true,
+      opacity: 0.65
+    });
+    const trailLine = new THREE.Line(trailGeo, trailMat);
+    trailLine.frustumCulled = false;
+    scene.add(trailLine);
+
+    const tcpWorldVec = new THREE.Vector3();
+
+    function updateTrail() {
+      if (!trailEnabled) {
+        trailLine.visible = false;
+        return;
+      }
+      trailLine.visible = true;
+      tcpMarker.getWorldPosition(tcpWorldVec);
+
+      if (
+        trailPoints.length === 0 ||
+        trailPoints[trailPoints.length - 1].distanceToSquared(tcpWorldVec) > 0.0004
+      ) {
+        trailPoints.push(tcpWorldVec.clone());
+        if (trailPoints.length > MAX_TRAIL_POINTS) trailPoints.shift();
+
+        for (let i = 0; i < trailPoints.length; i++) {
+          trailPositions[i * 3] = trailPoints[i].x;
+          trailPositions[i * 3 + 1] = trailPoints[i].y;
+          trailPositions[i * 3 + 2] = trailPoints[i].z;
+        }
+        trailGeo.setDrawRange(0, trailPoints.length);
+        trailGeo.attributes.position.needsUpdate = true;
+      }
+    }
+
+    // ---- Joint State & Controls ----
+    const angles = { base: 0, shoulder: 0, elbow: 0, gripper: 0 };
+    const keysDown = new Set();
+    let stopped = false;
+
+    const keyMap = {
+      q: { joint: 'base', dir: 1, speed: KEY_SPEED },
+      a: { joint: 'base', dir: -1, speed: KEY_SPEED },
+      w: { joint: 'shoulder', dir: 1, speed: KEY_SPEED },
+      s: { joint: 'shoulder', dir: -1, speed: KEY_SPEED },
+      e: { joint: 'elbow', dir: 1, speed: KEY_SPEED },
+      d: { joint: 'elbow', dir: -1, speed: KEY_SPEED },
+      g: { joint: 'gripper', dir: 1, speed: GRIPPER_KEY_SPEED },
+      f: { joint: 'gripper', dir: -1, speed: GRIPPER_KEY_SPEED }
+    };
+
+    function setJoint(name, degrees) {
+      const [min, max] = JOINT_LIMITS[name];
+      angles[name] = Math.min(max, Math.max(min, degrees));
+    }
+
+    function goHome() {
+      for (const name in angles) setJoint(name, 0);
+      trailPoints.length = 0;
+      trailGeo.setDrawRange(0, 0);
+    }
+
+    function updateStopVisuals(isStopped) {
+      stopped = isStopped;
+      document.getElementById('estopBanner').classList.toggle('visible', isStopped);
+      const ledColor = isStopped ? 0xff1744 : 0x00e5ff;
+      ledCyanMat.color.setHex(ledColor);
+      ledCyanMat.emissive.setHex(ledColor);
+    }
+
+    function applyAngles() {
+      const rad = (deg) => THREE.MathUtils.degToRad(deg);
+      baseJoint.rotation.y = rad(angles.base);
+      shoulderJoint.rotation.x = rad(angles.shoulder);
+      elbowJoint.rotation.x = rad(angles.elbow);
+
+      // Gripper: 0° = Open wide, 90° = Closed tight
+      const closedRatio = angles.gripper / JOINT_LIMITS.gripper[1];
+      const openOffset = (1 - closedRatio) * C.gripperMaxOpen;
+      fingerLeft.position.x = -0.11 - openOffset;
+      fingerRight.position.x = 0.11 + openOffset;
+
+      // Update Sidebar Telemetry & Limit Bars
+      for (const name of ['base', 'shoulder', 'elbow', 'gripper']) {
+        const val = angles[name];
+        const [min, max] = JOINT_LIMITS[name];
+        const pct = ((val - min) / (max - min)) * 100;
+
+        document.getElementById(`${name}Val`).textContent = val.toFixed(1);
+        document.getElementById(`bar-${name}`).style.width = `${pct.toFixed(1)}%`;
+
+        const row = document.getElementById(`row-${name}`);
+        const nearLimit = Math.abs(val - min) <= 5 || Math.abs(max - val) <= 5;
+        row.classList.toggle('warn', nearLimit);
+      }
+
+      // Update TCP World Position Readout
+      scene.updateMatrixWorld();
+      tcpMarker.getWorldPosition(tcpWorldVec);
+      document.getElementById('tcpX').textContent = tcpWorldVec.x.toFixed(2);
+      document.getElementById('tcpY').textContent = tcpWorldVec.y.toFixed(2);
+      document.getElementById('tcpZ').textContent = tcpWorldVec.z.toFixed(2);
+    }
+
+    // ---- Pick, Hold & Gravity Release Physics ----
+    const tempItemWorldPos = new THREE.Vector3();
+
+    function updatePickAndPlace(dt) {
+      scene.updateMatrixWorld();
+      tcpMarker.getWorldPosition(tcpWorldVec);
+
+      // Note: On mobile controller, RIGHT joystick = CLOSE (gripper -> 90°), LEFT = OPEN (gripper -> 0°)
+      const isGripperClosed = angles.gripper >= 48;
+      const isGripperOpen = angles.gripper <= 32;
+
+      // 1. Check for grasp when gripper closes near an unheld workpiece
+      if (!grabbedItem && isGripperClosed) {
+        let closest = null;
+        let closestDist = 0.52;
+
+        for (const wp of workpieces) {
+          wp.mesh.getWorldPosition(tempItemWorldPos);
+          const d = tcpWorldVec.distanceTo(tempItemWorldPos);
+          if (d < closestDist) {
+            closestDist = d;
+            closest = wp;
+          }
+        }
+
+        if (closest) {
+          grabbedItem = closest;
+          grabbedItem.velocityY = 0;
+          grabbedItem.placed = false;
+          gripper.attach(grabbedItem.mesh);
+          grabbedItem.mesh.position.copy(grabOffsetLocal);
+          grabbedItem.mesh.rotation.set(0, 0, 0);
+        }
+      }
+
+      // 2. Release held workpiece when gripper opens
+      if (grabbedItem && isGripperOpen) {
+        scene.attach(grabbedItem.mesh);
+        grabbedItem.velocityY = 0;
+        grabbedItem = null;
+      }
+
+      // 3. Simulate gravity & surface resting for all unheld workpieces
+      let placedCount = 0;
+      let nearestWp = null;
+      let nearestDist = Infinity;
+
+      for (const wp of workpieces) {
+        wp.mesh.getWorldPosition(tempItemWorldPos);
+        const distToTcp = tcpWorldVec.distanceTo(tempItemWorldPos);
+        if (distToTcp < nearestDist) {
+          nearestDist = distToTcp;
+          nearestWp = wp;
+        }
+
+        if (wp === grabbedItem) {
+          wp.mat.emissiveIntensity = 0.95;
+          continue;
+        }
+
+        const distToStand = Math.hypot(
+          wp.mesh.position.x - wp.standPos.x,
+          wp.mesh.position.z - wp.standPos.y
+        );
+        const distToDropZone = Math.hypot(
+          wp.mesh.position.x - DROP_ZONE_POS.x,
+          wp.mesh.position.z - DROP_ZONE_POS.z
+        );
+
+        let supportY = wp.size / 2;
+        if (distToStand < 0.34 && wp.mesh.position.y >= STAND_HEIGHT + wp.size * 0.35) {
+          supportY = STAND_HEIGHT + wp.size / 2;
+        } else if (distToDropZone < DROP_ZONE_RADIUS) {
+          supportY = 0.08 + wp.size / 2;
+        }
+
+        if (wp.mesh.position.y > supportY + 0.002) {
+          wp.velocityY -= 9.8 * dt;
+          wp.mesh.position.y += wp.velocityY * dt;
+          if (wp.mesh.position.y <= supportY) {
+            wp.mesh.position.y = supportY;
+            wp.velocityY = 0;
+          }
+        } else {
+          wp.mesh.position.y = supportY;
+          wp.velocityY = 0;
+        }
+
+        const inTarget = distToDropZone < DROP_ZONE_RADIUS - 0.08 && wp.mesh.position.y <= 0.08 + wp.size / 2 + 0.02;
+        wp.placed = inTarget;
+        wp.mat.emissiveIntensity = inTarget ? 0.85 : (distToTcp < 0.52 ? 0.75 : 0.4);
+        if (inTarget) placedCount++;
+      }
+
+      // 4. Update Pick & Place HUD Telemetry
+      const grabBadge = document.getElementById('grabStatusBadge');
+      if (grabbedItem) {
+        grabBadge.textContent = `HOLDING: ${grabbedItem.name}`;
+        grabBadge.className = 'task-badge grabbed';
+      } else if (placedCount === workpieces.length) {
+        grabBadge.textContent = 'ALL PLACED ✓';
+        grabBadge.className = 'task-badge placed';
+      } else {
+        grabBadge.textContent = isGripperClosed ? 'CLOSED (EMPTY)' : 'OPEN / READY';
+        grabBadge.className = 'task-badge';
+      }
+
+      const nearestEl = document.getElementById('nearestPartText');
+      if (nearestWp && nearestDist < 0.65) {
+        nearestEl.textContent = `${nearestWp.name} (${nearestDist.toFixed(2)}m)`;
+        nearestEl.style.color = nearestDist < 0.52 ? 'var(--accent-cyan)' : 'var(--text-primary)';
+      } else {
+        nearestEl.textContent = 'OUT OF RANGE';
+        nearestEl.style.color = 'var(--text-muted)';
+      }
+
+      document.getElementById('scoreText').textContent = `${placedCount} / ${workpieces.length} PLACED`;
+    }
+
+    // ---- Camera Preset Smooth Transitions ----
+    const CAM_PRESETS = {
+      iso:   { pos: new THREE.Vector3(4.5, 4.2, 6.2), target: new THREE.Vector3(0, 1.85, 0) },
+      front: { pos: new THREE.Vector3(0, 2.5, 7.2),   target: new THREE.Vector3(0, 1.9, 0) },
+      side:  { pos: new THREE.Vector3(7.2, 2.5, 0),   target: new THREE.Vector3(0, 1.9, 0) },
+      top:   { pos: new THREE.Vector3(0, 8.2, 0.2),   target: new THREE.Vector3(0, 1.0, 0) }
+    };
+    let targetCamPos = null;
+    let targetLookAt = null;
+
+    document.querySelectorAll('.cam-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.cam-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const preset = CAM_PRESETS[btn.dataset.cam];
+        if (preset) {
+          targetCamPos = preset.pos.clone();
+          targetLookAt = preset.target.clone();
+        }
+      });
+    });
+
+    controls.addEventListener('start', () => {
+      targetCamPos = null;
+      targetLookAt = null;
+    });
+
+    document.getElementById('toggleTrailBtn').addEventListener('click', (e) => {
+      trailEnabled = !trailEnabled;
+      e.target.textContent = `TRAIL: ${trailEnabled ? 'ON' : 'OFF'}`;
+      e.target.classList.toggle('active', trailEnabled);
+      if (!trailEnabled) trailPoints.length = 0;
+    });
+
+    document.getElementById('homeLocalBtn').addEventListener('click', () => {
+      updateStopVisuals(false);
+      goHome();
+    });
+
+    document.getElementById('resetObjectsBtn').addEventListener('click', () => {
+      resetAllWorkpieces();
+    });
+
+    // Keyboard Input
+    window.addEventListener('keydown', (e) => {
+      const key = e.key.toLowerCase();
+      if (key === 'h') {
+        updateStopVisuals(false);
+        goHome();
+        return;
+      }
+      if (key === 'r') {
+        resetAllWorkpieces();
+        return;
+      }
+      if (keyMap[key]) keysDown.add(key);
+    });
+
+    window.addEventListener('keyup', (e) => keysDown.delete(e.key.toLowerCase()));
+    window.addEventListener('blur', () => keysDown.clear());
+
+    // ---- WebSocket Connection to Local Server / Mobile Controller ----
+    const statusEl = document.getElementById('status');
+    const statusTextEl = document.getElementById('statusText');
+
+    function setStatus(text, cls) {
+      statusTextEl.textContent = text;
+      statusEl.className = 'glass-panel status-pill ' + cls;
+    }
+
+    const isSandboxedPreview =
+      !location.host ||
+      location.protocol === 'about:' ||
+      location.protocol === 'blob:' ||
+      location.protocol === 'data:';
+
+    const wsProtocol = location.protocol === 'https:' ? 'wss' : 'ws';
+    let socket = null;
+
+    function connectWebSocket() {
+      if (isSandboxedPreview) {
+        setStatus('STANDALONE PREVIEW • KEYBOARD READY', 'standalone');
+        return;
+      }
+
+      try {
+        socket = new WebSocket(`${wsProtocol}://${location.host}`);
+
+        socket.onopen = () => setStatus('LOCAL NETWORK LINKED • 20Hz', 'connected');
+
+        socket.onclose = () => {
+          if (!stopped) setStatus('DISCONNECTED — RETRYING...', 'disconnected');
+          setTimeout(connectWebSocket, 2000);
+        };
+
+        socket.onerror = () => {
+          try { socket.close(); } catch (_) {}
+        };
+
+        socket.onmessage = (event) => {
+          let msg;
+          try {
+            msg = JSON.parse(event.data);
+          } catch {
+            return;
+          }
+
+          if (msg.type === 'stop') {
+            updateStopVisuals(true);
+            setStatus('EMERGENCY STOP ACTIVE', 'stopped');
+            return;
+          }
+
+          if (msg.type === 'home') {
+            updateStopVisuals(false);
+            goHome();
+            setStatus('LOCAL NETWORK LINKED • 20Hz', 'connected');
+            return;
+          }
+
+          if (stopped) return;
+
+          if (msg.type === 'joints') {
+            if (typeof msg.base === 'number') setJoint('base', msg.base);
+            if (typeof msg.shoulder === 'number') setJoint('shoulder', msg.shoulder);
+            if (typeof msg.elbow === 'number') setJoint('elbow', msg.elbow);
+          } else if (msg.type === 'gripper') {
+            if (typeof msg.value === 'number') setJoint('gripper', msg.value);
+          }
+        };
+      } catch (err) {
+        setStatus('STANDALONE MODE • KEYBOARD READY', 'standalone');
+      }
+    }
+
+    connectWebSocket();
+
+    // ---- Main Animation Loop ----
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      if (!stopped) {
+        for (const key of keysDown) {
+          const { joint, dir, speed } = keyMap[key];
+          setJoint(joint, angles[joint] + dir * speed * dt);
+        }
+      }
+
+      if (targetCamPos && targetLookAt) {
+        camera.position.lerp(targetCamPos, 0.1);
+        controls.target.lerp(targetLookAt, 0.1);
+        if (camera.position.distanceTo(targetCamPos) < 0.03) {
+          targetCamPos = null;
+          targetLookAt = null;
+        }
+      }
+
+      applyAngles();
+      updatePickAndPlace(dt);
+      updateTrail();
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = () => {
+      requestAnimationFrame(animate);
+    };
+
+    // ---- Responsive Window Resize ----
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
