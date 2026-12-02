@@ -77,6 +77,12 @@
       border: 1px solid rgba(148, 163, 184, 0.25);
     }
 
+    .btn-ctrl.active {
+      background: #7f1d1d;
+      border-color: #f87171;
+      color: #ffffff;
+    }
+
     .btn-connect {
       background: linear-gradient(135deg, #0284c7, #00b4d8);
       border-color: rgba(0, 229, 255, 0.55);
@@ -106,6 +112,12 @@
       border-color: #fde68a;
       color: #090d16;
       box-shadow: 0 0 18px rgba(245, 158, 11, 0.5);
+    }
+
+    .rec-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
     }
 
     .telemetry-card {
@@ -394,6 +406,11 @@
       <span class="speed-val"><span id="speedVal">50</span>%</span>
     </div>
 
+    <div class="rec-bar">
+      <button id="recBtnP" class="btn-ctrl">REC</button>
+      <button id="playBtnP" class="btn-ctrl">PLAY</button>
+    </div>
+
     <div id="pads">
       <div class="pad-card">
         <div class="pad-title">Base / Shoulder</div>
@@ -432,12 +449,14 @@
     };
     const MAX_DEG_PER_SEC = 60;
     const DEADZONE = 0.08;
-    const MIN_CHANGE_DEG = 0.5; // only send when a joint moves at least this much
+    const MIN_CHANGE_DEG = 0.5;
 
     const angles = { base: 0, shoulder: 0, elbow: 0, gripper: 0 };
     let lastSent = null;
     let socket = null;
     let stopped = false;
+    let recOn = false;
+    let playOn = false;
 
     const statusIndicator = document.getElementById('statusIndicator');
     const statusText = document.getElementById('statusText');
@@ -446,11 +465,20 @@
     const stopBtn = document.getElementById('stopBtn');
     const speedEl = document.getElementById('speed');
     const speedVal = document.getElementById('speedVal');
+    const recBtnP = document.getElementById('recBtnP');
+    const playBtnP = document.getElementById('playBtnP');
 
     function haptic(ms = 12) {
       if (navigator.vibrate) {
         try { navigator.vibrate(ms); } catch (_) {}
       }
+    }
+
+    function refreshRecButtons() {
+      recBtnP.textContent = recOn ? 'STOP REC' : 'REC';
+      recBtnP.classList.toggle('active', recOn);
+      playBtnP.textContent = playOn ? 'STOP PLAY' : 'PLAY';
+      playBtnP.classList.toggle('active', playOn);
     }
 
     function move(name, delta) {
@@ -512,11 +540,19 @@
       stopped = isStopped;
       stopBtn.classList.toggle('latched', isStopped);
       stopBtn.textContent = isStopped ? 'RESTORE' : 'STOP';
+      if (isStopped) {
+        recOn = false;
+        playOn = false;
+        refreshRecButtons();
+      }
     }
 
     function goHomeLocal() {
       for (const name in angles) angles[name] = 0;
       lastSent = null;
+      recOn = false;
+      playOn = false;
+      refreshRecButtons();
       showAngles();
     }
 
@@ -575,7 +611,6 @@
     const joyL = makeJoystick('joyL', 'knobL', 'telL');
     const joyR = makeJoystick('joyR', 'knobR', 'telR');
 
-    // ---- Main loop: read joysticks, update angles, send changes (10 times a second) ----
     let lastTime = performance.now();
 
     setInterval(() => {
@@ -602,6 +637,24 @@
 
     speedEl.addEventListener('input', () => {
       speedVal.textContent = speedEl.value;
+    });
+
+    recBtnP.addEventListener('click', () => {
+      haptic(12);
+      if (stopped || socket?.readyState !== 1) return;
+      send({ type: 'rec' });
+      recOn = !recOn;
+      if (recOn) playOn = false;
+      refreshRecButtons();
+    });
+
+    playBtnP.addEventListener('click', () => {
+      haptic(12);
+      if (stopped || socket?.readyState !== 1) return;
+      send({ type: 'play' });
+      playOn = !playOn;
+      if (playOn) recOn = false;
+      refreshRecButtons();
     });
 
     connectBtn.addEventListener('click', () => {
@@ -679,6 +732,7 @@
       }
     });
 
+    refreshRecButtons();
     showAngles();
   </script>
 </body>

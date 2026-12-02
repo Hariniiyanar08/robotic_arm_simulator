@@ -1504,6 +1504,16 @@
             return;
           }
 
+      if (msg.type === 'rec') {
+            toggleRecording();
+            return;
+          }
+
+          if (msg.type === 'play') {
+            togglePlayback();
+            return;
+          }
+
           if (msg.type === 'stop') {
             updateStopVisuals(true);
             setStatus('EMERGENCY STOP ACTIVE', 'stopped');
