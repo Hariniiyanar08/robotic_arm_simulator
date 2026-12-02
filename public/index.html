@@ -471,7 +471,7 @@
       </div>
       <div>
         <div class="brand-title">ARMORA</div>
-        <div class="brand-sub">3D DIGITAL TWIN • 4-DOF</div>
+        <div class="brand-sub">3D DIGITAL TWIN • 3-DOF + GRIPPER</div>
       </div>
     </div>
 
@@ -605,7 +605,7 @@
       gripperMaxOpen: 0.22
     };
 
-    // ---- Joint limits and keyboard speeds (degrees) ----
+    // ---- Joint limits, keyboard speeds and smoothing ----
     const JOINT_LIMITS = {
       base:     [-180, 180],
       shoulder: [-90, 90],
@@ -614,6 +614,7 @@
     };
     const KEY_SPEED = 60;
     const GRIPPER_KEY_SPEED = 45;
+    const EASE_RATE = 12; // higher = snappier, lower = smoother
 
     // ---- Scene, Camera, Renderer ----
     const scene = new THREE.Scene();
@@ -636,7 +637,7 @@
     controls.target.set(0, 1.85, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
-    controls.maxPolarAngle = Math.PI / 2 - 0.02; // Prevent camera clipping below floor
+    controls.maxPolarAngle = Math.PI / 2 - 0.02;
     controls.minDistance = 2.5;
     controls.maxDistance = 16;
     controls.update();
@@ -660,7 +661,6 @@
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    // Cool cyan rim light for metallic edge highlights
     const rimLight = new THREE.DirectionalLight(0x00e5ff, 0.95);
     rimLight.position.set(-6, 4, -5);
     scene.add(rimLight);
@@ -681,7 +681,6 @@
     gridHelper.position.y = 0.002;
     scene.add(gridHelper);
 
-    // Concentric workspace reach rings around robot base
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0x00e5ff,
       transparent: true,
@@ -739,10 +738,10 @@
       });
     }
 
-    // ---- Build Detailed Articulated Robotic Arm ----
+    // ---- Build Articulated Robotic Arm ----
     const C = ARM_CONFIG;
 
-    // 1. Heavy Pedestal Base
+    // 1. Pedestal Base
     const baseGroup = new THREE.Group();
     scene.add(baseGroup);
 
@@ -753,7 +752,6 @@
     basePlinth.position.y = 0.08;
     baseGroup.add(basePlinth);
 
-    // 8 mounting bolts around the base plinth
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 8), chromeMat);
@@ -768,7 +766,6 @@
     baseColumn.position.y = 0.16 + (C.baseHeight - 0.24) / 2;
     baseGroup.add(baseColumn);
 
-    // Glowing waist status LED ring
     const baseLedRing = new THREE.Mesh(
       new THREE.TorusGeometry(C.baseRadius * 0.94, 0.022, 12, 48),
       ledCyanMat
@@ -780,7 +777,7 @@
 
     enableShadows(baseGroup);
 
-    // 2. Rotating Turret (J1: Base Yaw)
+    // 2. Turret (J1: Base Yaw)
     const baseJoint = new THREE.Group();
     baseJoint.position.y = C.baseHeight;
     scene.add(baseJoint);
@@ -792,18 +789,16 @@
     turretCap.position.y = 0.04;
     baseJoint.add(turretCap);
 
-    // Dual Yoke Side Brackets supporting Shoulder Axis
     [-0.24, 0.24].forEach((offsetX) => {
       const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.36, 0.34), armorBodyMat);
       bracket.position.set(offsetX, 0.12, 0);
       baseJoint.add(bracket);
     });
 
-    // 3. Shoulder Joint & Dual-Strut Upper Arm (J2)
+    // 3. Shoulder (J2) & Upper Arm
     const shoulderJoint = new THREE.Group();
     baseJoint.add(shoulderJoint);
 
-    // Horizontal Servo Drum
     const shoulderDrum = new THREE.Mesh(
       new THREE.CylinderGeometry(0.24, 0.24, 0.64, 28),
       darkChassisMat
@@ -818,7 +813,6 @@
       shoulderJoint.add(cap);
     });
 
-    // Dual Parallel Struts for Upper Arm
     [-0.12, 0.12].forEach((xPos) => {
       const strut = new THREE.Mesh(
         new THREE.BoxGeometry(0.08, C.upperArmLength, 0.24),
@@ -828,7 +822,6 @@
       shoulderJoint.add(strut);
     });
 
-    // Center Spine & Hydraulic Piston Cylinder
     const upperCore = new THREE.Mesh(
       new THREE.CylinderGeometry(0.065, 0.065, C.upperArmLength * 0.88, 16),
       darkChassisMat
@@ -843,7 +836,7 @@
     pistonRod.position.set(0, C.upperArmLength * 0.45, 0.15);
     shoulderJoint.add(pistonRod);
 
-    // 4. Elbow Joint & Tapered Forearm (J3)
+    // 4. Elbow (J3) & Forearm
     const elbowJoint = new THREE.Group();
     elbowJoint.position.y = C.upperArmLength;
     shoulderJoint.add(elbowJoint);
@@ -871,7 +864,6 @@
     forearm.position.y = C.forearmLength / 2;
     elbowJoint.add(forearm);
 
-    // External conduit rail along forearm
     const conduit = new THREE.Mesh(
       new THREE.CylinderGeometry(0.025, 0.025, C.forearmLength * 0.82, 12),
       chromeMat
@@ -879,7 +871,7 @@
     conduit.position.set(0, C.forearmLength * 0.48, -0.14);
     elbowJoint.add(conduit);
 
-    // 5. End-Effector Wrist & Articulated Parallel Gripper
+    // 5. Wrist & Parallel Gripper
     const gripper = new THREE.Group();
     gripper.position.y = C.forearmLength;
     elbowJoint.add(gripper);
@@ -897,7 +889,6 @@
     gripperRail.position.y = 0.11;
     gripper.add(gripperRail);
 
-    // Articulated L-shaped Left & Right Fingers
     function createGripperFinger(sideSign) {
       const fingerGroup = new THREE.Group();
       const baseBlock = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.11), chromeMat);
@@ -912,7 +903,6 @@
       tipJaw.rotation.z = sideSign * 0.14;
       fingerGroup.add(tipJaw);
 
-      // Rubberized tip pad
       const pad = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.16, 0.085), darkChassisMat);
       pad.position.set(-sideSign * 0.065, C.gripperLength * 0.82, 0);
       fingerGroup.add(pad);
@@ -928,7 +918,6 @@
     fingerRight.position.x = 0.13;
     gripper.add(fingerRight);
 
-    // Glowing Tool Center Point (TCP) indicator dot between jaws
     const tcpMarker = new THREE.Mesh(
       new THREE.SphereGeometry(0.032, 16, 16),
       ledCyanMat
@@ -939,12 +928,11 @@
 
     enableShadows(baseJoint);
 
-    // ---- Pick & Place Workstations, Target Drop Pad & Graspable Objects ----
+    // ---- Pick & Place Workstations, Drop Pad & Workpieces ----
     const STAND_HEIGHT = 0.65;
     const DROP_ZONE_POS = new THREE.Vector3(-2.35, 0, 1.35);
     const DROP_ZONE_RADIUS = 0.72;
 
-    // 1. Target Drop Platform (Left-Front Workspace)
     const dropGroup = new THREE.Group();
     dropGroup.position.copy(DROP_ZONE_POS);
     scene.add(dropGroup);
@@ -971,7 +959,6 @@
     dropRing.position.y = 0.085;
     dropGroup.add(dropRing);
 
-    // Subtle holographic beacon cylinder above drop zone
     const beaconGeo = new THREE.CylinderGeometry(DROP_ZONE_RADIUS - 0.06, DROP_ZONE_RADIUS - 0.06, 0.45, 32, 1, true);
     const beaconMat = new THREE.MeshBasicMaterial({
       color: 0x10b981,
@@ -984,40 +971,17 @@
     beaconMesh.position.y = 0.3;
     dropGroup.add(beaconMesh);
 
-    // 2. Pickup Pedestals & Graspable Workpieces (Right-Front Workspace)
     const workpieces = [];
     let grabbedItem = null;
     const grabOffsetLocal = new THREE.Vector3(0, C.gripperLength * 0.85, 0);
 
     const PART_SPECS = [
-      {
-        name: 'CYAN CUBE',
-        type: 'cube',
-        color: 0x00e5ff,
-        emissive: 0x007799,
-        size: 0.34,
-        pos: new THREE.Vector3(2.25, 0, 1.35)
-      },
-      {
-        name: 'AMBER CORE',
-        type: 'cylinder',
-        color: 0xf59e0b,
-        emissive: 0x92400e,
-        size: 0.36,
-        pos: new THREE.Vector3(2.65, 0, 0.15)
-      },
-      {
-        name: 'VIOLET PRISM',
-        type: 'prism',
-        color: 0xa855f7,
-        emissive: 0x581c87,
-        size: 0.36,
-        pos: new THREE.Vector3(2.15, 0, -1.15)
-      }
+      { name: 'CYAN CUBE', type: 'cube', color: 0x00e5ff, emissive: 0x007799, size: 0.34, pos: new THREE.Vector3(2.25, 0, 1.35) },
+      { name: 'AMBER CORE', type: 'cylinder', color: 0xf59e0b, emissive: 0x92400e, size: 0.36, pos: new THREE.Vector3(2.65, 0, 0.15) },
+      { name: 'VIOLET PRISM', type: 'prism', color: 0xa855f7, emissive: 0x581c87, size: 0.36, pos: new THREE.Vector3(2.15, 0, -1.15) }
     ];
 
     PART_SPECS.forEach((spec) => {
-      // Pedestal stand for comfortable arm reach
       const stand = new THREE.Mesh(
         new THREE.CylinderGeometry(0.32, 0.38, STAND_HEIGHT, 24),
         armorBodyMat
@@ -1035,7 +999,6 @@
       standTopTrim.position.set(spec.pos.x, STAND_HEIGHT, spec.pos.z);
       scene.add(standTopTrim);
 
-      // Create the graspable 3D shape
       let geo;
       if (spec.type === 'cube') {
         geo = new THREE.BoxGeometry(spec.size, spec.size, spec.size);
@@ -1087,7 +1050,7 @@
       });
     }
 
-    // ---- Real-time TCP Motion Trail ----
+    // ---- TCP Motion Trail ----
     const MAX_TRAIL_POINTS = 140;
     const trailPoints = [];
     let trailEnabled = true;
@@ -1132,8 +1095,9 @@
       }
     }
 
-    // ---- Joint State & Controls ----
+    // ---- Joint State: angles = what is drawn, targets = where it should go ----
     const angles = { base: 0, shoulder: 0, elbow: 0, gripper: 0 };
+    const targets = { base: 0, shoulder: 0, elbow: 0, gripper: 0 };
     const keysDown = new Set();
     let stopped = false;
 
@@ -1148,13 +1112,13 @@
       f: { joint: 'gripper', dir: -1, speed: GRIPPER_KEY_SPEED }
     };
 
-    function setJoint(name, degrees) {
+    function setTarget(name, degrees) {
       const [min, max] = JOINT_LIMITS[name];
-      angles[name] = Math.min(max, Math.max(min, degrees));
+      targets[name] = Math.min(max, Math.max(min, degrees));
     }
 
     function goHome() {
-      for (const name in angles) setJoint(name, 0);
+      for (const name in targets) setTarget(name, 0);
       trailPoints.length = 0;
       trailGeo.setDrawRange(0, 0);
     }
@@ -1173,13 +1137,12 @@
       shoulderJoint.rotation.x = rad(angles.shoulder);
       elbowJoint.rotation.x = rad(angles.elbow);
 
-      // Gripper: 0° = Open wide, 90° = Closed tight
+      // Gripper: 0° = open wide, 90° = closed tight
       const closedRatio = angles.gripper / JOINT_LIMITS.gripper[1];
       const openOffset = (1 - closedRatio) * C.gripperMaxOpen;
       fingerLeft.position.x = -0.11 - openOffset;
       fingerRight.position.x = 0.11 + openOffset;
 
-      // Update Sidebar Telemetry & Limit Bars
       for (const name of ['base', 'shoulder', 'elbow', 'gripper']) {
         const val = angles[name];
         const [min, max] = JOINT_LIMITS[name];
@@ -1193,7 +1156,6 @@
         row.classList.toggle('warn', nearLimit);
       }
 
-      // Update TCP World Position Readout
       scene.updateMatrixWorld();
       tcpMarker.getWorldPosition(tcpWorldVec);
       document.getElementById('tcpX').textContent = tcpWorldVec.x.toFixed(2);
@@ -1201,27 +1163,27 @@
       document.getElementById('tcpZ').textContent = tcpWorldVec.z.toFixed(2);
     }
 
-    // ---- Pick, Hold & Gravity Release Physics ----
+    // ---- Pick, Hold & Gravity Release ----
     const tempItemWorldPos = new THREE.Vector3();
 
     function updatePickAndPlace(dt) {
       scene.updateMatrixWorld();
       tcpMarker.getWorldPosition(tcpWorldVec);
 
-      // Note: On mobile controller, RIGHT joystick = CLOSE (gripper -> 90°), LEFT = OPEN (gripper -> 0°)
+      // RIGHT joystick = CLOSE (gripper -> 90°), LEFT = OPEN (gripper -> 0°)
       const isGripperClosed = angles.gripper >= 48;
       const isGripperOpen = angles.gripper <= 32;
 
-      // 1. Check for grasp when gripper closes near an unheld workpiece
+      // 1. Grasp when the gripper closes near an unheld workpiece
       if (!grabbedItem && isGripperClosed) {
         let closest = null;
         let closestDist = 0.52;
 
         for (const wp of workpieces) {
           wp.mesh.getWorldPosition(tempItemWorldPos);
-          const d = tcpWorldVec.distanceTo(tempItemWorldPos);
-          if (d < closestDist) {
-            closestDist = d;
+          const dist = tcpWorldVec.distanceTo(tempItemWorldPos);
+          if (dist < closestDist) {
+            closestDist = dist;
             closest = wp;
           }
         }
@@ -1236,14 +1198,14 @@
         }
       }
 
-      // 2. Release held workpiece when gripper opens
+      // 2. Release when the gripper opens
       if (grabbedItem && isGripperOpen) {
         scene.attach(grabbedItem.mesh);
         grabbedItem.velocityY = 0;
         grabbedItem = null;
       }
 
-      // 3. Simulate gravity & surface resting for all unheld workpieces
+      // 3. Gravity & surface resting for unheld workpieces
       let placedCount = 0;
       let nearestWp = null;
       let nearestDist = Infinity;
@@ -1295,7 +1257,7 @@
         if (inTarget) placedCount++;
       }
 
-      // 4. Update Pick & Place HUD Telemetry
+      // 4. HUD
       const grabBadge = document.getElementById('grabStatusBadge');
       if (grabbedItem) {
         grabBadge.textContent = `HOLDING: ${grabbedItem.name}`;
@@ -1320,7 +1282,7 @@
       document.getElementById('scoreText').textContent = `${placedCount} / ${workpieces.length} PLACED`;
     }
 
-    // ---- Camera Preset Smooth Transitions ----
+    // ---- Camera Presets ----
     const CAM_PRESETS = {
       iso:   { pos: new THREE.Vector3(4.5, 4.2, 6.2), target: new THREE.Vector3(0, 1.85, 0) },
       front: { pos: new THREE.Vector3(0, 2.5, 7.2),   target: new THREE.Vector3(0, 1.9, 0) },
@@ -1363,7 +1325,7 @@
       resetAllWorkpieces();
     });
 
-    // Keyboard Input
+    // ---- Keyboard Input ----
     window.addEventListener('keydown', (e) => {
       const key = e.key.toLowerCase();
       if (key === 'h') {
@@ -1399,6 +1361,12 @@
     const wsProtocol = location.protocol === 'https:' ? 'wss' : 'ws';
     let socket = null;
 
+    function sendToController(obj) {
+      if (socket && socket.readyState === 1) {
+        socket.send(JSON.stringify(obj));
+      }
+    }
+
     function connectWebSocket() {
       if (isSandboxedPreview) {
         setStatus('STANDALONE PREVIEW • KEYBOARD READY', 'standalone');
@@ -1427,9 +1395,21 @@
             return;
           }
 
+          // Ping: reply immediately, even while stopped, so the phone can measure delay
+          if (msg.type === 'ping') {
+            sendToController({ type: 'pong', t: msg.t });
+            return;
+          }
+
           if (msg.type === 'stop') {
             updateStopVisuals(true);
             setStatus('EMERGENCY STOP ACTIVE', 'stopped');
+            return;
+          }
+
+          if (msg.type === 'resume') {
+            updateStopVisuals(false);
+            setStatus('LOCAL NETWORK LINKED • 20Hz', 'connected');
             return;
           }
 
@@ -1443,11 +1423,11 @@
           if (stopped) return;
 
           if (msg.type === 'joints') {
-            if (typeof msg.base === 'number') setJoint('base', msg.base);
-            if (typeof msg.shoulder === 'number') setJoint('shoulder', msg.shoulder);
-            if (typeof msg.elbow === 'number') setJoint('elbow', msg.elbow);
+            if (typeof msg.base === 'number') setTarget('base', msg.base);
+            if (typeof msg.shoulder === 'number') setTarget('shoulder', msg.shoulder);
+            if (typeof msg.elbow === 'number') setTarget('elbow', msg.elbow);
           } else if (msg.type === 'gripper') {
-            if (typeof msg.value === 'number') setJoint('gripper', msg.value);
+            if (typeof msg.value === 'number') setTarget('gripper', msg.value);
           }
         };
       } catch (err) {
@@ -1463,13 +1443,20 @@
     function animate(now) {
       requestAnimationFrame(animate);
 
-      const dt = (now - lastTime) / 1000;
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
 
       if (!stopped) {
+        // Keyboard moves the targets
         for (const key of keysDown) {
           const { joint, dir, speed } = keyMap[key];
-          setJoint(joint, angles[joint] + dir * speed * dt);
+          setTarget(joint, targets[joint] + dir * speed * dt);
+        }
+
+        // Ease each drawn angle toward its target (smooth motion)
+        const k = 1 - Math.exp(-EASE_RATE * dt);
+        for (const name in angles) {
+          angles[name] += (targets[name] - angles[name]) * k;
         }
       }
 
@@ -1489,11 +1476,9 @@
       renderer.render(scene, camera);
     }
 
-    window.onload = () => {
-      requestAnimationFrame(animate);
-    };
+    requestAnimationFrame(animate);
 
-    // ---- Responsive Window Resize ----
+    // ---- Responsive Resize ----
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
